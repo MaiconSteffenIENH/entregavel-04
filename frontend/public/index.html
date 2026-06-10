@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#7c3aed" />
+  <meta name="description" content="PWA Notes — sincronização em tempo real com WebSocket e push notifications" />
+
+  <title>PWA Notes</title>
+
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ── Header ───────────────────────────────────────────────────────── -->
+  <header>
+    <span class="logo">📝</span>
+    <span class="app-title">PWA Notes</span>
+    <div class="status-row">
+      <div id="status-dot" class="dot"></div>
+      <span id="status-label" class="status-label">Aguardando…</span>
+    </div>
+  </header>
+
+  <!-- ── Status bar ────────────────────────────────────────────────────── -->
+  <div class="status-bar">
+    <span id="badge-push"  class="badge">🔕 Push OFF</span>
+    <span id="badge-ws"    class="badge ws">⚡ WebSocket</span>
+    <span id="badge-cache" class="badge">📦 Cache OFF</span>
+    <span style="flex:1"></span>
+    <button class="btn-ghost" style="padding:4px 10px;font-size:12px;" onclick="healthCheck()">Health ↗</button>
+  </div>
+
+  <!-- ── Main ──────────────────────────────────────────────────────────── -->
+  <main>
+
+    <!-- Tabs -->
+    <div class="tab-bar">
+      <button class="tab-btn active" data-tab="notes">📝 Notas</button>
+      <button class="tab-btn"        data-tab="push">🔔 Push</button>
+      <button class="tab-btn"        data-tab="ws">⚡ WebSocket</button>
+      <button class="tab-btn"        data-tab="log">📋 Log</button>
+    </div>
+
+    <!-- ── Panel: Notes ─────────────────────────────────────────────── -->
+    <div id="panel-notes" class="panel active">
+      <div class="card">
+        <div class="input-row">
+          <input id="note-input" type="text" placeholder="Nova nota… (Enter para enviar)" autocomplete="off" />
+          <button class="btn-primary" onclick="addNote()">Enviar</button>
+        </div>
+      </div>
+      <div id="notes-list" class="notes-list"></div>
+    </div>
+
+    <!-- ── Panel: Push ──────────────────────────────────────────────── -->
+    <div id="panel-push" class="panel">
+      <div class="card push-status">
+        <span id="push-icon" class="push-icon">🔕</span>
+        <div class="push-desc">
+          <strong id="push-status-text">Notificações desativadas</strong>
+          <span id="push-status-sub">Ative para receber alertas de novas notas</span>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button id="btn-push-sub"   class="btn-primary" onclick="subscribePush()">🔔 Ativar Notificações</button>
+        <button id="btn-push-unsub" class="btn-danger"  onclick="unsubscribePush()" style="display:none;">🔕 Desativar</button>
+      </div>
+
+      <div class="card">
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">
+          Como funciona: ao adicionar uma nota via WebSocket ou REST, o servidor envia um push para todos os assinantes usando a API <strong>Web Push (VAPID)</strong>.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;color:var(--muted);">
+          <div>🛰 <strong>VAPID</strong> — autenticação sem servidor externo</div>
+          <div>🔐 <strong>Criptografia</strong> — payload cifrado ponta-a-ponta</div>
+          <div>📴 <strong>Background</strong> — funciona com o app fechado</div>
+          <div>🔄 <strong>Auto-limpeza</strong> — subs expirados removidos automaticamente</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Panel: WebSocket ─────────────────────────────────────────── -->
+    <div id="panel-ws" class="panel">
+      <div class="ws-info">
+        <div class="ws-stat">
+          <div class="ws-stat-value" id="ws-sent">0</div>
+          <div class="ws-stat-label">mensagens enviadas</div>
+        </div>
+        <div class="ws-stat">
+          <div class="ws-stat-value" id="ws-recv">0</div>
+          <div class="ws-stat-label">mensagens recebidas</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <p style="font-size:13px;color:var(--muted);margin-bottom:12px;">
+          O caminho de sincronização usa <strong>WebSockets</strong> para propagar mudanças em tempo real. Abra esta página em duas abas e veja as notas sincronizando instantaneamente.
+        </p>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:12px;color:var(--muted);">
+          <div>⚡ <strong>Bidirecional</strong> — cliente e servidor trocam mensagens</div>
+          <div>🔁 <strong>Reconexão automática</strong> — tenta a cada 3 segundos</div>
+          <div>💓 <strong>Heartbeat</strong> — ping/pong a cada 10s</div>
+          <div>📦 <strong>Fallback REST</strong> — usa HTTP se WS falhar</div>
+          <div>🛢 <strong>Sync offline</strong> — IndexedDB + Background Sync API</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:10px;">
+        <button class="btn-ghost" style="flex:1" onclick="ws?.close()">Forçar Desconexão</button>
+        <button class="btn-primary" style="flex:1" onclick="connectWS()">Reconectar</button>
+      </div>
+    </div>
+
+    <!-- ── Panel: Log ───────────────────────────────────────────────── -->
+    <div id="panel-log" class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:13px;color:var(--muted)">Eventos em tempo real</span>
+        <button class="btn-ghost" style="padding:6px 12px;font-size:12px;" onclick="$('#event-log').innerHTML=''">Limpar</button>
+      </div>
+      <div id="event-log" class="event-log"></div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>
